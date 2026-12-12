@@ -11,10 +11,12 @@ export function readSuites(root) {
 export function suiteFiles(root, name) {
   const suites = readSuites(root);
   const files = suites[name];
-  if (!files)
+  if (!Object.hasOwn(suites, name))
     throw new Error(
       `Unknown Vitest suite "${name}"; ${suitesPath} declares ${Object.keys(suites).join(", ")}`,
     );
+  if (!Array.isArray(files) || !files.length || files.some(file => typeof file !== "string" || !file.trim()))
+    throw new Error(`Invalid Vitest suite "${name}": expected a non-empty list of file paths`);
   return files;
 }
 
@@ -41,7 +43,7 @@ export function suiteInventoryViolations(files, suites) {
   }
   for (const file of files) {
     if (
-      file.startsWith("packages/") &&
+      (file.startsWith("packages/") || /^test\/.*\.[cm]?tsx?$/u.test(file)) &&
       /\.(?:test|spec)\.[cm]?[jt]sx?$/u.test(file) &&
       !registered.has(file)
     )

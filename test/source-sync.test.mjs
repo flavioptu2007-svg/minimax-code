@@ -8,7 +8,7 @@ import { prepareSourceSync } from '../scripts/prepare-source-sync.mjs';
 import { extractionPath, inventoryPath } from '../scripts/lib/release-metadata.mjs';
 import { extractSourceArchive } from '../scripts/lib/source-archive.mjs';
 import { classifyChanges } from '../scripts/ci-changes.mjs';
-import { suiteInventoryViolations } from '../scripts/lib/vitest-suites.mjs';
+import { suiteFiles, suiteInventoryViolations } from '../scripts/lib/vitest-suites.mjs';
 import { embeddedCredential, internalSourceReference } from '../scripts/lib/public-text-policy.mjs';
 import { Header } from 'tar';
 import { gzipSync } from 'node:zlib';
@@ -1027,6 +1027,10 @@ test('the public text policy is scanned by check:source like every other file', 
 test('source inventory rejects unregistered, missing and duplicate first-party test gates', () => {
   const existing = 'packages/example/src/existing.test.ts';
   const omitted = 'packages/example/test/omitted.spec.tsx';
+  const rootTest = 'test/unregistered.test.ts';
+  assert.deepEqual(suiteInventoryViolations([rootTest], {}), [
+    `${rootTest}: first-party test is absent from test/vitest-suites.json`,
+  ]);
   const missing = 'packages/example/test/missing.test.ts';
   const files = [existing, omitted, 'third_party/vendor/vendor.test.ts', 'test/release.test.mjs'];
   assert.deepEqual(suiteInventoryViolations(files, { capability: [existing, existing, missing] }), [
@@ -1035,6 +1039,18 @@ test('source inventory rejects unregistered, missing and duplicate first-party t
     `${omitted}: first-party test is absent from test/vitest-suites.json`,
   ]);
   assert.deepEqual(suiteInventoryViolations(files, { capability: [existing, omitted] }), []);
+});
+
+test('suite selection rejects inherited names and invalid filters before running Vitest', t => {
+  const root = mkdtempSync(path.join(tmpdir(), 'suite-validation-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(path.join(root, 'test'));
+  const suites = { empty: [], blank: [' '], scalar: 'file.ts', valid: ['test/example.test.ts'] };
+  writeFileSync(path.join(root, 'test/vitest-suites.json'), JSON.stringify({ suites }));
+  assert.throws(() => suiteFiles(root, 'constructor'), /Unknown Vitest suite/);
+  for (const name of ['empty', 'blank', 'scalar'])
+    assert.throws(() => suiteFiles(root, name), /Invalid Vitest suite/);
+  assert.deepEqual(suiteFiles(root, 'valid'), suites.valid);
 });
 
 test('suite runner pins its locale, preserves gate arguments and canonicalizes Windows temporary paths', t => {
